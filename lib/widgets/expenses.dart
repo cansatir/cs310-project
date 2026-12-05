@@ -27,15 +27,16 @@ class _ExpensesState extends State<Expenses> {
       context: context,
       builder: (_) => NewExpense(
         expense: expense,
-        onSave: (saved) {
+        onSave: (saved) async {
           if (expense == null) {
-            provider.addExpense(saved);
+            await provider.addExpense(saved);
+            if (!mounted) return;
             // A newly added record should be visible when the form closes.
             setState(
               () => _month = DateTime(saved.date.year, saved.date.month),
             );
           } else {
-            provider.updateExpense(saved);
+            await provider.updateExpense(saved);
           }
         },
       ),
