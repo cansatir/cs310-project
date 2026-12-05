@@ -16,12 +16,14 @@ void main() {
   late ExpenseProvider expenses;
   final now = DateTime.now();
 
-  setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  // Construct the async queues inside the widget test's FakeAsync zone.
+  Future<void> initializeExpenses() async {
     await CurrencyPreferences.load();
     expenses = ExpenseProvider();
-    await expenses.load();
-  });
+    await expenses.setUser('integration-user');
+  }
 
   tearDown(() => expenses.dispose());
 
@@ -76,6 +78,7 @@ void main() {
   testWidgets(
     'currency, add, edit, summary, delete cancellation and deletion integrate',
     (tester) async {
+      await initializeExpenses();
       await openApp(tester);
       await tab(tester, 'Settings');
       await tap(tester, find.widgetWithText(ChoiceChip, 'EUR'));
@@ -143,7 +146,7 @@ void main() {
       expect(find.text('No expenses recorded for this month.'), findsOneWidget);
       expect(find.text(ExpenseCurrency.tryLira.format(0)), findsWidgets);
       final restored = ExpenseProvider();
-      await restored.load();
+      await restored.setUser('integration-user');
       expect(restored.expenses, isEmpty);
       restored.dispose();
     },
@@ -152,13 +155,14 @@ void main() {
   testWidgets('dashboard filters by year/month and sorts newest first', (
     tester,
   ) async {
-    expenses.addExpense(
+    await initializeExpenses();
+    await expenses.addExpense(
       record('Early', 10, DateTime(now.year, now.month, 1), Category.Food),
     );
-    expenses.addExpense(
+    await expenses.addExpense(
       record('Latest', 30, DateTime(now.year, now.month, 2), Category.Bills),
     );
-    expenses.addExpense(
+    await expenses.addExpense(
       record(
         'Last month',
         200,
@@ -166,7 +170,7 @@ void main() {
         Category.Other,
       ),
     );
-    expenses.addExpense(
+    await expenses.addExpense(
       record(
         'Last year',
         999,
@@ -196,8 +200,9 @@ void main() {
   testWidgets(
     'swipe delete requires confirmation and swipe edit keeps record',
     (tester) async {
+      await initializeExpenses();
       final expense = record('Bus pass', 30, now, Category.Transport);
-      expenses.addExpense(expense);
+      await expenses.addExpense(expense);
       await openApp(tester);
       await tester.drag(
         find.byKey(ValueKey(expense.id)),
@@ -225,6 +230,7 @@ void main() {
   testWidgets('valid signup opens shell and Back does not return to auth', (
     tester,
   ) async {
+    await initializeExpenses();
     await openApp(tester, login: true);
     await tap(tester, find.text("Don't have an account? Sign up"));
     final values = [
@@ -248,6 +254,7 @@ void main() {
     testWidgets('auth forms remain usable at $size with keyboard', (
       tester,
     ) async {
+      await initializeExpenses();
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
       tester.view.viewInsets = const FakeViewPadding(bottom: 240);
@@ -265,10 +272,11 @@ void main() {
     });
 
     testWidgets('all main screens fit $size at 130% text size', (tester) async {
+      await initializeExpenses();
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
       addTearDown(tester.view.reset);
-      expenses.addExpense(
+      await expenses.addExpense(
         record(
           'A long expense title that must wrap across lines',
           12345.67,

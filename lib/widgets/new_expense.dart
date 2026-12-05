@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:expense_tracker/services/expense_repository.dart';
 import 'package:expense_tracker/settings/currency_preferences.dart';
 import 'package:expense_tracker/theme/app_theme.dart';
 import 'package:expense_tracker/models/expense.dart';
@@ -6,7 +7,7 @@ import 'package:expense_tracker/models/expense.dart';
 class NewExpense extends StatefulWidget {
   const NewExpense({super.key, required this.onSave, this.expense});
 
-  final void Function(Expense expense) onSave;
+  final Future<void> Function(Expense expense) onSave;
   final Expense? expense; // null = adding, not null = editing
 
   @override
@@ -21,6 +22,10 @@ class _NewExpenseState extends State<NewExpense> {
   late final TextEditingController _noteController;
   DateTime? _selectedDate;
   bool _hasSubmitted = false;
+  bool _isSaving = false;
+  bool _sessionExpired = false;
+  String? _saveError;
+  late final String _expenseId;
   Category _selectedCategory = Category.Food;
 
   bool get _isEditing => widget.expense != null;
@@ -29,6 +34,7 @@ class _NewExpenseState extends State<NewExpense> {
   void initState() {
     super.initState();
     final e = widget.expense;
+    _expenseId = e?.id ?? uuid.v4();
     _titleController = TextEditingController(text: e?.title ?? '');
     _amountController = TextEditingController(text: e?.amount.toString() ?? '');
     _noteController = TextEditingController(text: e?.note ?? '');
@@ -55,24 +61,46 @@ class _NewExpenseState extends State<NewExpense> {
   }
 
   Future<void> _submitExpenseData() async {
-    if (_hasSubmitted || !_formKey.currentState!.validate()) return;
-    setState(() => _hasSubmitted = true);
+    if (_hasSubmitted ||
+        _sessionExpired ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _hasSubmitted = true;
+      _isSaving = true;
+      _saveError = null;
+    });
     FocusScope.of(context).unfocus();
     final enteredAmount = double.parse(_amountController.text.trim());
 
     final note = _noteController.text.trim();
 
-    widget.onSave(
-      Expense(
-        id: widget.expense?.id, // keeps the same id when editing
-        title: _titleController.text.trim(),
-        amount: enteredAmount,
-        date: _selectedDate!,
-        category: _selectedCategory,
-        note: note.isEmpty ? null : note,
-      ),
-    );
+    try {
+      await widget.onSave(
+        Expense(
+          id: _expenseId, // Stable across editing and retries.
+          title: _titleController.text.trim(),
+          amount: enteredAmount,
+          date: _selectedDate!,
+          category: _selectedCategory,
+          note: note.isEmpty ? null : note,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _hasSubmitted = false;
+        _isSaving = false;
+        _sessionExpired = error is ExpenseSessionChangedException;
+        _saveError = error is ExpenseDataException
+            ? error.message
+            : 'Could not save the expense. Please try again.';
+      });
+      return;
+    }
     if (!mounted) return;
+    setState(() => _isSaving = false);
 
     await showDialog<void>(
       context: context,
@@ -110,137 +138,183 @@ class _NewExpenseState extends State<NewExpense> {
   Widget build(BuildContext context) {
     final keyboardSpace = MediaQuery.of(context).viewInsets.bottom;
 
-    return SafeArea(
-      child: SizedBox(
-        height: double.infinity,
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppTheme.pagePadding,
-              AppTheme.pagePadding,
-              AppTheme.pagePadding,
-              AppTheme.pagePadding + keyboardSpace,
-            ),
-            child: Form(
-              key: _formKey,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    controller: _titleController,
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Please enter a title.'
-                        : null,
-                    keyboardType: TextInputType.text,
-                    maxLength: 50,
-                    decoration: const InputDecoration(label: Text('Title')),
-                  ),
-                  const SizedBox(height: AppTheme.smallSpacing),
-                  ValueListenableBuilder<ExpenseCurrency>(
-                    valueListenable: CurrencyPreferences.current,
-                    builder: (context, currency, _) => TextFormField(
-                      controller: _amountController,
-                      validator: (value) {
-                        final amount = double.tryParse(value?.trim() ?? '');
-                        return amount == null || !amount.isFinite || amount <= 0
-                            ? 'Enter a valid amount greater than zero.'
-                            : null;
-                      },
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+    return PopScope(
+      canPop: !_isSaving,
+      child: SafeArea(
+        child: SizedBox(
+          height: double.infinity,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppTheme.pagePadding,
+                AppTheme.pagePadding,
+                AppTheme.pagePadding,
+                AppTheme.pagePadding + keyboardSpace,
+              ),
+              child: Form(
+                key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      enabled: !_hasSubmitted && !_sessionExpired,
+                      controller: _titleController,
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Please enter a title.'
+                          : null,
+                      keyboardType: TextInputType.text,
                       maxLength: 50,
-                      decoration: InputDecoration(
-                        prefixText: '${currency.code} ',
-                        labelText: 'Amount',
-                        errorMaxLines: 3,
-                      ),
+                      decoration: const InputDecoration(label: Text('Title')),
                     ),
-                  ),
-                  const SizedBox(height: AppTheme.smallSpacing),
-                  FormField<DateTime>(
-                    key: _dateFieldKey,
-                    initialValue: _selectedDate,
-                    validator: (value) =>
-                        value == null ? 'Please select a date.' : null,
-                    builder: (field) => InkWell(
-                      onTap: _presentDatePicker,
-                      child: InputDecorator(
+                    const SizedBox(height: AppTheme.smallSpacing),
+                    ValueListenableBuilder<ExpenseCurrency>(
+                      valueListenable: CurrencyPreferences.current,
+                      builder: (context, currency, _) => TextFormField(
+                        enabled: !_hasSubmitted && !_sessionExpired,
+                        controller: _amountController,
+                        validator: (value) {
+                          final amount = double.tryParse(value?.trim() ?? '');
+                          return amount == null ||
+                                  !amount.isFinite ||
+                                  amount <= 0
+                              ? 'Enter a valid amount greater than zero.'
+                              : null;
+                        },
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        maxLength: 50,
                         decoration: InputDecoration(
-                          labelText: 'Date',
-                          errorText: field.errorText,
+                          prefixText: '${currency.code} ',
+                          labelText: 'Amount',
                           errorMaxLines: 3,
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _selectedDate == null
-                                    ? 'No date selected'
-                                    : formatter.format(_selectedDate!),
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.smallSpacing),
+                    FormField<DateTime>(
+                      key: _dateFieldKey,
+                      initialValue: _selectedDate,
+                      validator: (value) =>
+                          value == null ? 'Please select a date.' : null,
+                      builder: (field) => InkWell(
+                        onTap: _hasSubmitted || _sessionExpired
+                            ? null
+                            : _presentDatePicker,
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'Date',
+                            errorText: field.errorText,
+                            errorMaxLines: 3,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _selectedDate == null
+                                      ? 'No date selected'
+                                      : formatter.format(_selectedDate!),
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Select date',
-                              onPressed: _presentDatePicker,
-                              icon: const Icon(Icons.calendar_month),
-                            ),
-                          ],
+                              IconButton(
+                                tooltip: 'Select date',
+                                onPressed: _hasSubmitted || _sessionExpired
+                                    ? null
+                                    : _presentDatePicker,
+                                icon: const Icon(Icons.calendar_month),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppTheme.pagePadding),
-                  TextFormField(
-                    controller: _noteController,
-                    keyboardType: TextInputType.text,
-                    maxLength: 100,
-                    decoration: const InputDecoration(
-                      label: Text('Note (optional)'),
-                    ),
-                  ),
-                  const SizedBox(height: AppTheme.pagePadding),
-                  DropdownButtonFormField<Category>(
-                    initialValue: _selectedCategory,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Category'),
-                    items: Category.values
-                        .map(
-                          (category) => DropdownMenuItem(
-                            value: category,
-                            child: Text(category.name.toUpperCase()),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() => _selectedCategory = value);
-                    },
-                  ),
-                  const SizedBox(height: AppTheme.sectionSpacing),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      TextButton(
-                        onPressed: _hasSubmitted
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        child: const Text('Cancel'),
+                    const SizedBox(height: AppTheme.pagePadding),
+                    TextFormField(
+                      enabled: !_hasSubmitted && !_sessionExpired,
+                      controller: _noteController,
+                      keyboardType: TextInputType.text,
+                      maxLength: 100,
+                      decoration: const InputDecoration(
+                        label: Text('Note (optional)'),
                       ),
-                      ElevatedButton(
-                        onPressed: _hasSubmitted ? null : _submitExpenseData,
+                    ),
+                    const SizedBox(height: AppTheme.pagePadding),
+                    DropdownButtonFormField<Category>(
+                      initialValue: _selectedCategory,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Category'),
+                      items: Category.values
+                          .map(
+                            (category) => DropdownMenuItem(
+                              value: category,
+                              child: Text(category.name.toUpperCase()),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: _hasSubmitted || _sessionExpired
+                          ? null
+                          : (value) {
+                              if (value == null) return;
+                              setState(() => _selectedCategory = value);
+                            },
+                    ),
+                    if (_saveError != null) ...[
+                      const SizedBox(height: AppTheme.pagePadding),
+                      Semantics(
+                        liveRegion: true,
                         child: Text(
-                          _isEditing ? 'Update Expense' : 'Save Expense',
+                          _saveError!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                ],
+                    const SizedBox(height: AppTheme.sectionSpacing),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: _hasSubmitted
+                              ? null
+                              : () => Navigator.of(context).pop(),
+                          child: const Text('Cancel'),
+                        ),
+                        ElevatedButton(
+                          onPressed: _hasSubmitted || _sessionExpired
+                              ? null
+                              : _submitExpenseData,
+                          child: _isSaving
+                              ? const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text('Saving...'),
+                                  ],
+                                )
+                              : Text(
+                                  _isEditing
+                                      ? 'Update Expense'
+                                      : 'Save Expense',
+                                ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

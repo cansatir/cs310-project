@@ -31,7 +31,7 @@ void main() {
     tester,
   ) async {
     final expenses = ExpenseProvider();
-    await expenses.load();
+    await expenses.setUser('settings-user');
     await tester.pumpWidget(settingsApp(expenses));
     await tester.pump();
     expect(tester.widget<ChoiceChip>(currencyChip('USD')).selected, isTrue);
@@ -53,21 +53,21 @@ void main() {
     tester,
   ) async {
     final expenses = ExpenseProvider();
-    await expenses.load();
+    await expenses.setUser('settings-user');
     final expense = Expense(
       title: 'Lunch',
       amount: 12,
       date: DateTime(2026, 11, 22),
       category: Category.Food,
     );
-    expenses.addExpense(expense);
+    await expenses.addExpense(expense);
     await tester.pumpWidget(settingsApp(expenses));
     await tester.pump();
 
     expect(tester.widget<ChoiceChip>(currencyChip('EUR')).onSelected, isNull);
     expect(find.textContaining('Currency is locked'), findsOneWidget);
 
-    expenses.removeExpense(expense);
+    await expenses.removeExpense(expense);
     await tester.pump();
     expect(
       tester.widget<ChoiceChip>(currencyChip('EUR')).onSelected,
@@ -90,7 +90,7 @@ void main() {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final expenses = ExpenseProvider();
-      await expenses.load();
+      await expenses.setUser('settings-user');
       await tester.pumpWidget(settingsApp(expenses));
       await tester.pumpAndSettle();
 

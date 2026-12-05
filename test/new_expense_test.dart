@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:expense_tracker/models/expense.dart';
+import 'package:expense_tracker/services/expense_repository.dart';
 import 'package:expense_tracker/providers/expense_provider.dart';
 import 'package:expense_tracker/widgets/new_expense.dart';
 import 'package:flutter/material.dart';
@@ -17,7 +20,7 @@ Expense existingExpense({DateTime? date}) => Expense(
 Future<void> openForm(
   WidgetTester tester, {
   Expense? expense,
-  required void Function(Expense) onSave,
+  required Future<void> Function(Expense) onSave,
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
@@ -67,7 +70,7 @@ void main() {
     tester,
   ) async {
     final saved = <Expense>[];
-    await openForm(tester, onSave: saved.add);
+    await openForm(tester, onSave: (expense) async => saved.add(expense));
     await tester.enterText(find.byType(TextFormField).at(0), '   ');
     await tapVisible(tester, find.text('Save Expense'));
 
@@ -93,7 +96,11 @@ void main() {
   ]) {
     testWidgets('rejects invalid amount "$amount"', (tester) async {
       final saved = <Expense>[];
-      await openForm(tester, expense: existingExpense(), onSave: saved.add);
+      await openForm(
+        tester,
+        expense: existingExpense(),
+        onSave: (expense) async => saved.add(expense),
+      );
       await tester.enterText(find.byType(TextFormField).at(1), amount);
       await tapVisible(tester, find.text('Update Expense'));
 
@@ -110,7 +117,7 @@ void main() {
     tester,
   ) async {
     final saved = <Expense>[];
-    await openForm(tester, onSave: saved.add);
+    await openForm(tester, onSave: (expense) async => saved.add(expense));
     await tester.enterText(find.byType(TextFormField).at(0), '  Lunch  ');
     await tester.enterText(find.byType(TextFormField).at(1), ' 12.50 ');
     await tester.enterText(find.byType(TextFormField).at(2), '   ');
@@ -146,7 +153,11 @@ void main() {
   ) async {
     final original = existingExpense();
     final saved = <Expense>[];
-    await openForm(tester, expense: original, onSave: saved.add);
+    await openForm(
+      tester,
+      expense: original,
+      onSave: (expense) async => saved.add(expense),
+    );
     expect(find.text('Cinema'), findsOneWidget);
     expect(find.text('Original note'), findsOneWidget);
     expect(find.text('ENTERTAINMENT'), findsOneWidget);
@@ -178,7 +189,11 @@ void main() {
 
   testWidgets('rapid double submission calls onSave once', (tester) async {
     final saved = <Expense>[];
-    await openForm(tester, expense: existingExpense(), onSave: saved.add);
+    await openForm(
+      tester,
+      expense: existingExpense(),
+      onSave: (expense) async => saved.add(expense),
+    );
     final button = find.text('Update Expense');
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();
@@ -201,7 +216,8 @@ void main() {
       final provider = ExpenseProvider();
       addTearDown(provider.dispose);
       final original = existingExpense();
-      provider.addExpense(original);
+      await provider.setUser('form-user');
+      await provider.addExpense(original);
       await openForm(
         tester,
         expense: editing ? original : null,
@@ -217,7 +233,7 @@ void main() {
       expect(provider.expenses, [original]);
       final restored = ExpenseProvider();
       addTearDown(restored.dispose);
-      await restored.load();
+      await restored.setUser('form-user');
       expect(restored.expenses, hasLength(1));
       expect(restored.expenses.single.title, 'Cinema');
       expect(restored.expenses.single.amount, 25);
@@ -227,7 +243,11 @@ void main() {
   testWidgets('date picker Cancel preserves an existing date', (tester) async {
     final saved = <Expense>[];
     final original = existingExpense();
-    await openForm(tester, expense: original, onSave: saved.add);
+    await openForm(
+      tester,
+      expense: original,
+      onSave: (expense) async => saved.add(expense),
+    );
     await tapVisible(tester, find.byTooltip('Select date'));
     await tester.tap(
       find.descendant(
@@ -246,7 +266,7 @@ void main() {
       await openForm(
         tester,
         expense: existingExpense(date: DateTime(2000)),
-        onSave: (_) {},
+        onSave: (_) async {},
       );
       await tapVisible(tester, find.byTooltip('Select date'));
       expect(tester.takeException(), isNull);
@@ -264,12 +284,162 @@ void main() {
     tester,
   ) async {
     final saved = <Expense>[];
-    await openForm(tester, onSave: saved.add);
+    await openForm(tester, onSave: (expense) async => saved.add(expense));
     await tester.enterText(find.byType(TextFormField).first, 'Unsaved');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(NewExpense), findsNothing);
     expect(saved, isEmpty);
+  });
+
+  testWidgets(
+    'awaits persistence and blocks repeated submission while saving',
+    (tester) async {
+      final gate = Completer<void>();
+      var calls = 0;
+      await openForm(
+        tester,
+        expense: existingExpense(),
+        onSave: (_) async {
+          calls++;
+          await gate.future;
+        },
+      );
+      final button = find.widgetWithText(ElevatedButton, 'Update Expense');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      final submit = tester.widget<ElevatedButton>(button).onPressed!;
+      submit();
+      submit();
+      await tester.pump();
+      expect(calls, 1);
+      expect(find.text('Saving...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<TextFormField>(find.byType(TextFormField).first).enabled,
+        isFalse,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(NewExpense), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Expense updated'), findsOneWidget);
+      expect(calls, 1);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NewExpense), findsNothing);
+    },
+  );
+
+  testWidgets('write error keeps inputs and allows a retry with the same ID', (
+    tester,
+  ) async {
+    final attempts = <Expense>[];
+    await openForm(
+      tester,
+      onSave: (expense) async {
+        attempts.add(expense);
+        if (attempts.length == 1) {
+          throw const ExpenseDataException(
+            'Storage unavailable. Please retry.',
+          );
+        }
+      },
+    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'Lunch');
+    await tester.enterText(find.byType(TextFormField).at(1), '12.5');
+    await tester.enterText(find.byType(TextFormField).at(2), 'Keep this note');
+    await chooseDate(tester);
+    await tapVisible(tester, find.text('Save Expense'));
+    expect(find.text('Storage unavailable. Please retry.'), findsOneWidget);
+    expect(find.text('Expense saved'), findsNothing);
+    expect(find.byType(NewExpense), findsOneWidget);
+    expect(find.text('Lunch'), findsOneWidget);
+    expect(find.text('12.5'), findsOneWidget);
+    expect(find.text('Keep this note'), findsOneWidget);
+    await tapVisible(tester, find.text('Save Expense'));
+    expect(attempts, hasLength(2));
+    expect(attempts.last.id, attempts.first.id);
+    expect(find.text('Expense saved'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('unexpected failure shows a safe message and keeps form usable', (
+    tester,
+  ) async {
+    await openForm(
+      tester,
+      expense: existingExpense(),
+      onSave: (_) async {
+        throw StateError('Internal storage detail');
+      },
+    );
+    await tapVisible(tester, find.text('Update Expense'));
+    expect(
+      find.text('Could not save the expense. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Internal storage detail'), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tapVisible(tester, find.text('Cancel'));
+    expect(find.byType(NewExpense), findsNothing);
+  });
+
+  testWidgets('session change prevents retrying an old form for another user', (
+    tester,
+  ) async {
+    var calls = 0;
+    await openForm(
+      tester,
+      expense: existingExpense(),
+      onSave: (_) async {
+        calls++;
+        throw const ExpenseSessionChangedException();
+      },
+    );
+    await tapVisible(tester, find.text('Update Expense'));
+    expect(
+      find.text('Your session changed. Reopen the form before saving.'),
+      findsOneWidget,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+      isNull,
+    );
+    expect(calls, 1);
+    await tapVisible(tester, find.text('Cancel'));
+    expect(find.byType(NewExpense), findsNothing);
+  });
+
+  testWidgets('completion after form disposal never opens a success dialog', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    await openForm(
+      tester,
+      expense: existingExpense(),
+      onSave: (_) => gate.future,
+    );
+    final button = find.text('Update Expense');
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MaterialApp(home: Text('Signed out')));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Signed out'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   for (final size in [const Size(320, 568), const Size(430, 932)]) {
@@ -286,7 +456,7 @@ void main() {
         await openForm(
           tester,
           expense: editing ? existingExpense() : null,
-          onSave: saved.add,
+          onSave: (expense) async => saved.add(expense),
           textScale: 1.3,
         );
         await tester.enterText(find.byType(TextFormField).at(0), 'Lunch');
