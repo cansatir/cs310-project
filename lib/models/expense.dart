@@ -51,13 +51,62 @@ class Expense {
   };
 
   factory Expense.fromJson(Map<String, dynamic> json) {
+    String requiredText(String key) {
+      final value = json[key];
+      if (value is! String || value.trim().isEmpty) {
+        throw FormatException('Expense $key must be a non-empty string.');
+      }
+      return value;
+    }
+
+    final id = requiredText('id');
+    final title = requiredText('title');
+    final amount = json['amount'];
+    if (amount is! num || !amount.isFinite || amount <= 0) {
+      throw const FormatException(
+        'Expense amount must be finite and positive.',
+      );
+    }
+    final dateText = requiredText('date');
+    final parts = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:Z|([+-])(\d{2}):(\d{2}))?)?$',
+    ).firstMatch(dateText);
+    final date = DateTime.tryParse(dateText);
+    if (parts == null || date == null) {
+      throw const FormatException('Expense date must be a valid ISO date.');
+    }
+    final year = int.parse(parts[1]!);
+    final month = int.parse(parts[2]!);
+    final day = int.parse(parts[3]!);
+    if (month < 1 ||
+        month > 12 ||
+        day < 1 ||
+        day > DateTime(year, month + 1, 0).day ||
+        int.parse(parts[4] ?? '0') > 23 ||
+        int.parse(parts[5] ?? '0') > 59 ||
+        int.parse(parts[6] ?? '0') > 59 ||
+        int.parse(parts[8] ?? '0') > 23 ||
+        int.parse(parts[9] ?? '0') > 59) {
+      throw const FormatException('Expense date contains invalid components.');
+    }
+    final categoryName = requiredText('category');
+    final category = Category.values.where(
+      (value) => value.name == categoryName,
+    );
+    if (category.isEmpty) {
+      throw const FormatException('Expense category is unknown.');
+    }
+    final note = json['note'];
+    if (note != null && note is! String) {
+      throw const FormatException('Expense note must be a string or null.');
+    }
     return Expense(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      amount: (json['amount'] as num).toDouble(),
-      date: DateTime.parse(json['date'] as String),
-      category: Category.values.byName(json['category'] as String),
-      note: json['note'] as String?,
+      id: id,
+      title: title,
+      amount: amount.toDouble(),
+      date: date,
+      category: category.single,
+      note: note as String?,
     );
   }
 }
