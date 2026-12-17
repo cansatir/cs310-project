@@ -12,23 +12,29 @@ class SettingScreen extends StatefulWidget {
 }
 
 class _SettingScreenState extends State<SettingScreen> {
-  late Future<ExpenseCurrency> _preference = CurrencyPreferences.load();
   bool _saving = false;
+
+  bool _canChange(ExpenseProvider expenses) =>
+      CurrencyPreferences.userId != null &&
+      expenses.userId == CurrencyPreferences.userId &&
+      !expenses.isLoading &&
+      expenses.errorMessage == null &&
+      expenses.expenses.isEmpty;
 
   Future<void> _selectCurrency(ExpenseCurrency currency) async {
     final expenses = context.read<ExpenseProvider>();
     if (_saving ||
-        expenses.isLoading ||
-        expenses.expenses.isNotEmpty ||
+        !_canChange(expenses) ||
         currency == CurrencyPreferences.current.value) {
       return;
     }
 
+    final uid = CurrencyPreferences.userId;
     setState(() => _saving = true);
     try {
       await CurrencyPreferences.save(currency);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || uid != CurrencyPreferences.userId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not save the currency. Try again.'),
@@ -39,10 +45,78 @@ class _SettingScreenState extends State<SettingScreen> {
     }
   }
 
+  Future<void> _retryCurrency() async {
+    try {
+      await CurrencyPreferences.load();
+    } catch (_) {
+      // The load status displays the retry action again.
+    }
+  }
+
+  Widget _currencyChoices(ExpenseProvider expenses) {
+    return ValueListenableBuilder<CurrencyLoadStatus>(
+      valueListenable: CurrencyPreferences.status,
+      builder: (context, status, _) {
+        if (status == CurrencyLoadStatus.signedOut) {
+          return const Text('Sign in to set your currency.');
+        }
+        if (status == CurrencyLoadStatus.error) {
+          return OutlinedButton(
+            onPressed: _retryCurrency,
+            child: const Text('Could not load currency. Retry'),
+          );
+        }
+        if (status == CurrencyLoadStatus.loading ||
+            expenses.userId != CurrencyPreferences.userId ||
+            expenses.isLoading) {
+          return const LinearProgressIndicator(
+            semanticsLabel: 'Loading currency settings',
+          );
+        }
+        if (expenses.errorMessage != null) {
+          return const Text(
+            'Currency is locked until your expenses can be loaded.',
+          );
+        }
+        final locked = expenses.expenses.isNotEmpty;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueListenableBuilder<ExpenseCurrency>(
+              valueListenable: CurrencyPreferences.current,
+              builder: (context, selected, _) => Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final currency in ExpenseCurrency.values)
+                    ChoiceChip(
+                      label: Text(currency.code),
+                      selected: selected == currency,
+                      onSelected: locked || _saving
+                          ? null
+                          : (_) => _selectCurrency(currency),
+                    ),
+                ],
+              ),
+            ),
+            if (_saving)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Saving currency preference',
+              ),
+            if (locked)
+              const Text(
+                'Currency is locked while expenses exist so previously entered '
+                'amounts keep their original currency.',
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final expenses = context.watch<ExpenseProvider>();
-    final locked = expenses.expenses.isNotEmpty;
     final theme = AppTheme.withTypography(Theme.of(context));
 
     return Theme(
@@ -54,46 +128,7 @@ class _SettingScreenState extends State<SettingScreen> {
           children: [
             Text('Currency', style: theme.textTheme.titleLarge),
             const SizedBox(height: 12),
-            FutureBuilder<ExpenseCurrency>(
-              future: _preference,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return OutlinedButton(
-                    onPressed: () => setState(() {
-                      _preference = CurrencyPreferences.load();
-                    }),
-                    child: const Text('Could not load currency. Retry'),
-                  );
-                }
-                if (!snapshot.hasData || expenses.isLoading) {
-                  return const LinearProgressIndicator(
-                    semanticsLabel: 'Loading currency settings',
-                  );
-                }
-                return ValueListenableBuilder<ExpenseCurrency>(
-                  valueListenable: CurrencyPreferences.current,
-                  builder: (context, selected, _) => Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final currency in ExpenseCurrency.values)
-                        ChoiceChip(
-                          label: Text(currency.code),
-                          selected: selected == currency,
-                          onSelected: locked || _saving
-                              ? null
-                              : (_) => _selectCurrency(currency),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            ),
-            if (locked)
-              const Text(
-                'Currency is locked while expenses exist so previously entered '
-                'amounts keep their original currency.',
-              ),
+            _currencyChoices(expenses),
             const SizedBox(height: AppTheme.sectionSpacing),
             Text('About', style: theme.textTheme.titleLarge),
             const SizedBox(height: 12),
