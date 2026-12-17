@@ -73,6 +73,7 @@ class _SignupScreenState extends State<SignupScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Center(
@@ -102,6 +103,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 AuthValidators.requiredField(v, 'Name'),
                             decoration: const InputDecoration(
                               labelText: 'Name',
+                              errorMaxLines: 3,
                               border: OutlineInputBorder(),
                             ),
                           ),
@@ -110,10 +112,13 @@ class _SignupScreenState extends State<SignupScreen> {
                             enabled: !_loading,
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
+                            autocorrect: false,
+                            enableSuggestions: false,
                             textInputAction: TextInputAction.next,
                             validator: AuthValidators.email,
                             decoration: const InputDecoration(
                               labelText: 'Email',
+                              errorMaxLines: 3,
                               border: OutlineInputBorder(),
                             ),
                           ),

@@ -93,6 +93,11 @@ void main() {
     'Infinity',
     '-Infinity',
     '1e309',
+    '1e308',
+    '12.345',
+    '12,345',
+    '1.234,56',
+    '1,234.56',
   ]) {
     testWidgets('rejects invalid amount "$amount"', (tester) async {
       final saved = <Expense>[];
@@ -111,6 +116,27 @@ void main() {
       expect(saved, isEmpty);
       expect(find.byType(AlertDialog), findsNothing);
     });
+  }
+
+  for (final amount in ['12,50', '0,50']) {
+    testWidgets(
+      'saves decimal-comma amount $amount without changing its value',
+      (tester) async {
+        final saved = <Expense>[];
+        await openForm(
+          tester,
+          expense: existingExpense(),
+          onSave: (expense) async => saved.add(expense),
+        );
+        await tester.enterText(find.byType(TextFormField).at(1), amount);
+        await tapVisible(tester, find.text('Update Expense'));
+        expect(saved.single.amount, amount == '12,50' ? 12.5 : 0.5);
+        expect(find.text('Expense updated'), findsOneWidget);
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NewExpense), findsNothing);
+      },
+    );
   }
 
   testWidgets('add trims input, accepts optional note, and closes only on OK', (

@@ -3,6 +3,7 @@ import 'package:expense_tracker/services/expense_repository.dart';
 import 'package:expense_tracker/settings/currency_preferences.dart';
 import 'package:expense_tracker/theme/app_theme.dart';
 import 'package:expense_tracker/models/expense.dart';
+import 'package:expense_tracker/utils/expense_amount.dart';
 
 class NewExpense extends StatefulWidget {
   const NewExpense({super.key, required this.onSave, this.expense});
@@ -72,7 +73,7 @@ class _NewExpenseState extends State<NewExpense> {
       _saveError = null;
     });
     FocusScope.of(context).unfocus();
-    final enteredAmount = double.parse(_amountController.text.trim());
+    final enteredAmount = parseExpenseAmount(_amountController.text)!;
 
     final note = _noteController.text.trim();
 
@@ -177,10 +178,7 @@ class _NewExpenseState extends State<NewExpense> {
                         enabled: !_hasSubmitted && !_sessionExpired,
                         controller: _amountController,
                         validator: (value) {
-                          final amount = double.tryParse(value?.trim() ?? '');
-                          return amount == null ||
-                                  !amount.isFinite ||
-                                  amount <= 0
+                          return parseExpenseAmount(value ?? '') == null
                               ? 'Enter a valid amount greater than zero.'
                               : null;
                         },
@@ -191,6 +189,9 @@ class _NewExpenseState extends State<NewExpense> {
                         decoration: InputDecoration(
                           prefixText: '${currency.code} ',
                           labelText: 'Amount',
+                          helperText:
+                              'Use . or , for decimals (up to 2 places).',
+                          helperMaxLines: 3,
                           errorMaxLines: 3,
                         ),
                       ),
