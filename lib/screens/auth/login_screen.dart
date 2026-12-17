@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:expense_tracker/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 import 'package:expense_tracker/screens/auth/auth_validators.dart';
 import 'package:expense_tracker/screens/auth/password_form_field.dart';
 import 'package:expense_tracker/screens/auth/signup_screen.dart';
-import 'package:expense_tracker/screens/main_shell.dart';
+import 'package:expense_tracker/services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -17,16 +17,34 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   AutovalidateMode _autovalidate = AutovalidateMode.disabled;
+  bool _loading = false;
+  String? _errorMessage;
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_loading) return;
     if (!_formKey.currentState!.validate()) {
-      // after the first failed try, errors update while the user types
       setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
       return;
     }
-    // UI-only: no real authentication in Step 2
-    Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => const MainShell()));
+    final auth = context.read<AuthService>();
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
+    try {
+      await auth.signIn(_emailController.text, _passwordController.text);
+      // Success: AuthGate swaps this screen for the app, so no navigation here.
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _errorMessage = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'Something went wrong. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -46,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(AppTheme.sectionSpacing),
+                  padding: const EdgeInsets.all(24),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: Form(
@@ -56,14 +74,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Image(
-                            image: AssetImage(
-                              'assets/images/spendwise_mark.png',
-                            ),
-                            height: 64,
-                            semanticLabel: 'SpendWise logo',
-                          ),
-                          const SizedBox(height: AppTheme.pagePadding),
                           Text(
                             'SpendWise',
                             textAlign: TextAlign.center,
@@ -86,7 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: AppTheme.pagePadding),
+                          const SizedBox(height: 16),
                           PasswordFormField(
                             controller: _passwordController,
                             label: 'Password',
@@ -94,20 +104,40 @@ class _LoginScreenState extends State<LoginScreen> {
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _submit(),
                           ),
-                          const SizedBox(height: AppTheme.sectionSpacing),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 16),
+                            Text(
+                              _errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
                           FilledButton(
-                            onPressed: _submit,
-                            child: const Text('Log in'),
+                            onPressed: _loading ? null : _submit,
+                            child: _loading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Log in'),
                           ),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const SignupScreen(),
-                                ),
-                              );
-                            },
+                            onPressed: _loading
+                                ? null
+                                : () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const SignupScreen(),
+                                      ),
+                                    );
+                                  },
                             child: const Text("Don't have an account? Sign up"),
                           ),
                         ],
