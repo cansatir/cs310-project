@@ -1,6 +1,7 @@
 import 'package:expense_tracker/providers/expense_provider.dart';
 import 'package:expense_tracker/settings/currency_preferences.dart';
 import 'package:expense_tracker/theme/app_theme.dart';
+import 'package:expense_tracker/widgets/settings/appearance_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -126,6 +127,8 @@ class _SettingScreenState extends State<SettingScreen> {
         body: ListView(
           padding: const EdgeInsets.all(AppTheme.pagePadding),
           children: [
+            const AppearanceSettings(),
+            const SizedBox(height: AppTheme.sectionSpacing),
             Text('Currency', style: theme.textTheme.titleLarge),
             const SizedBox(height: 12),
             _currencyChoices(expenses),

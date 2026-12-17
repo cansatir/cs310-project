@@ -7,9 +7,15 @@ abstract final class AppTheme {
   static const pagePadding = 16.0;
   static const sectionSpacing = 24.0;
 
-  static ThemeData get light => withTypography(
+  static ThemeData get light => _theme(Brightness.light);
+  static ThemeData get dark => _theme(Brightness.dark);
+
+  static ThemeData _theme(Brightness brightness) => withTypography(
     ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: brandColor),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: brandColor,
+        brightness: brightness,
+      ),
       useMaterial3: true,
       inputDecorationTheme: const InputDecorationTheme(
         border: OutlineInputBorder(),
