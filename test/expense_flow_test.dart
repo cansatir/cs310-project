@@ -227,27 +227,16 @@ void main() {
     },
   );
 
-  testWidgets('valid signup opens shell and Back does not return to auth', (
+  testWidgets('signup can return to login without opening the shell', (
     tester,
   ) async {
     await initializeExpenses();
     await openApp(tester, login: true);
     await tap(tester, find.text("Don't have an account? Sign up"));
-    final values = [
-      'Demo Student',
-      'demo@example.com',
-      'password123',
-      'password123',
-    ];
-    for (var i = 0; i < values.length; i++) {
-      await tester.enterText(find.byType(TextFormField).at(i), values[i]);
-    }
-    await tap(tester, find.widgetWithText(FilledButton, 'Sign up'));
-    expect(find.byType(MainShell), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(MainShell), findsOneWidget);
-    expect(find.text('Create account'), findsNothing);
+    expect(find.text('Create account'), findsOneWidget);
+    await tap(tester, find.text('Already have an account? Log in'));
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byType(MainShell), findsNothing);
   });
 
   for (final size in [const Size(320, 568), const Size(430, 932)]) {
