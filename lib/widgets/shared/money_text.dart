@@ -8,9 +8,20 @@ class MoneyText extends StatelessWidget {
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<ExpenseCurrency>(
-    valueListenable: CurrencyPreferences.current,
-    builder: (context, currency, _) =>
-        Text(currency.format(amount), style: style),
-  );
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<CurrencyLoadStatus>(
+      valueListenable: CurrencyPreferences.status,
+      builder: (context, status, _) {
+        if (status != CurrencyLoadStatus.ready) {
+          return const SizedBox.shrink();
+        }
+        final locale = Localizations.localeOf(context).toString();
+        return ValueListenableBuilder<ExpenseCurrency>(
+          valueListenable: CurrencyPreferences.current,
+          builder: (context, currency, _) =>
+              Text(currency.format(amount, locale: locale), style: style),
+        );
+      },
+    );
+  }
 }
