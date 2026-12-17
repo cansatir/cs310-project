@@ -20,7 +20,7 @@ void main() {
 
   // Construct the async queues inside the widget test's FakeAsync zone.
   Future<void> initializeExpenses() async {
-    await CurrencyPreferences.load();
+    await CurrencyPreferences.setUser('integration-user');
     expenses = ExpenseProvider();
     await expenses.setUser('integration-user');
   }
