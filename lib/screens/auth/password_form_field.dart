@@ -8,6 +8,7 @@ class PasswordFormField extends StatefulWidget {
     required this.validator,
     this.textInputAction = TextInputAction.next,
     this.onFieldSubmitted,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
@@ -15,6 +16,7 @@ class PasswordFormField extends StatefulWidget {
   final String? Function(String?) validator;
   final TextInputAction textInputAction;
   final void Function(String)? onFieldSubmitted;
+  final bool enabled;
 
   @override
   State<PasswordFormField> createState() => _PasswordFormFieldState();
@@ -26,6 +28,7 @@ class _PasswordFormFieldState extends State<PasswordFormField> {
   @override
   Widget build(BuildContext context) {
     return TextFormField(
+      enabled: widget.enabled,
       controller: widget.controller,
       obscureText: _obscure,
       textInputAction: widget.textInputAction,
@@ -37,7 +40,9 @@ class _PasswordFormFieldState extends State<PasswordFormField> {
         suffixIcon: IconButton(
           tooltip: _obscure ? 'Show password' : 'Hide password',
           icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-          onPressed: () => setState(() => _obscure = !_obscure),
+          onPressed: widget.enabled
+              ? () => setState(() => _obscure = !_obscure)
+              : null,
         ),
       ),
     );
