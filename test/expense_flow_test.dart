@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_auth_service.dart';
+
 void main() {
   late ExpenseProvider expenses;
   final now = DateTime.now();
@@ -32,11 +34,12 @@ void main() {
     bool login = false,
     double scale = 1,
   }) async {
+    final auth = FakeAuthService();
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: expenses,
         child: login
-            ? const SpendWiseApp()
+            ? SpendWiseApp(auth: auth)
             : MaterialApp(
                 theme: AppTheme.light,
                 builder: (context, child) => MediaQuery(
@@ -48,6 +51,7 @@ void main() {
               ),
       ),
     );
+    if (login) auth.emit(null);
     await tester.pumpAndSettle();
   }
 

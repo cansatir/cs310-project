@@ -1,4 +1,5 @@
 import 'package:expense_tracker/providers/expense_provider.dart';
+import 'package:expense_tracker/providers/session_provider.dart';
 import 'package:expense_tracker/settings/currency_preferences.dart';
 import 'package:expense_tracker/theme/app_theme.dart';
 import 'package:expense_tracker/widgets/settings/appearance_settings.dart';
@@ -14,12 +15,26 @@ class SettingScreen extends StatefulWidget {
 
 class _SettingScreenState extends State<SettingScreen> {
   bool _saving = false;
+  bool _signingOut = false;
+
+  Future<void> _signOut() async {
+    setState(() => _signingOut = true);
+    try {
+      await context.read<SessionProvider>().signOut();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _signingOut = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not sign out. Please try again.')),
+      );
+    }
+  }
 
   bool _canChange(ExpenseProvider expenses) =>
       CurrencyPreferences.userId != null &&
       expenses.userId == CurrencyPreferences.userId &&
       !expenses.isLoading &&
-      expenses.errorMessage == null &&
+      expenses.loadError == null &&
       expenses.expenses.isEmpty;
 
   Future<void> _selectCurrency(ExpenseCurrency currency) async {
@@ -74,7 +89,7 @@ class _SettingScreenState extends State<SettingScreen> {
             semanticsLabel: 'Loading currency settings',
           );
         }
-        if (expenses.errorMessage != null) {
+        if (expenses.loadError != null) {
           return const Text(
             'Currency is locked until your expenses can be loaded.',
           );
@@ -123,7 +138,16 @@ class _SettingScreenState extends State<SettingScreen> {
     return Theme(
       data: theme,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Settings')),
+        appBar: AppBar(
+          title: const Text('Settings'),
+          actions: [
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: _signingOut ? null : _signOut,
+              icon: const Icon(Icons.logout),
+            ),
+          ],
+        ),
         body: ListView(
           padding: const EdgeInsets.all(AppTheme.pagePadding),
           children: [
