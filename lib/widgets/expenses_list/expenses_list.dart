@@ -14,7 +14,7 @@ class ExpensesList extends StatelessWidget {
   });
 
   final List<Expense> expenses;
-  final ValueChanged<Expense> onRemoveExpense;
+  final Future<void> Function(Expense) onRemoveExpense;
   final ValueChanged<Expense> onEditExpense;
   final bool asSliver;
 
@@ -40,6 +40,12 @@ class ExpensesList extends StatelessWidget {
         false;
   }
 
+  Future<void> _delete(BuildContext context, Expense expense) async {
+    if (await _confirmRemoval(context, expense) && context.mounted) {
+      await onRemoveExpense(expense);
+    }
+  }
+
   Widget _buildItem(BuildContext context, int index) {
     // Capture the record, not a potentially stale index after an async dialog.
     final expense = expenses[index];
@@ -63,17 +69,14 @@ class ExpensesList extends StatelessWidget {
           onEditExpense(expense);
           return false;
         }
-        return _confirmRemoval(context, expense);
+        // Only a successful repository update may remove the row.
+        await _delete(context, expense);
+        return false;
       },
-      onDismissed: (_) => onRemoveExpense(expense),
       child: ExpenseItem(
         expense,
         onEdit: () => onEditExpense(expense),
-        onDelete: () async {
-          if (await _confirmRemoval(context, expense) && context.mounted) {
-            onRemoveExpense(expense);
-          }
-        },
+        onDelete: () => _delete(context, expense),
       ),
     );
   }

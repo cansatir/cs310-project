@@ -1,3 +1,4 @@
+import 'package:expense_tracker/widgets/shared/expense_content.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:expense_tracker/models/expense.dart';
@@ -31,65 +32,61 @@ class _SummaryScreenState extends State<SummaryScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Summary')),
       body: SafeArea(
-        child: provider.isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.all(AppTheme.pagePadding),
-                children: [
-                  MonthSelector(
-                    month: _month,
-                    onChanged: (month) => setState(() => _month = month),
+        child: ExpenseContent(
+          child: ListView(
+            padding: const EdgeInsets.all(AppTheme.pagePadding),
+            children: [
+              MonthSelector(
+                month: _month,
+                onChanged: (month) => setState(() => _month = month),
+              ),
+              const SizedBox(height: AppTheme.pagePadding),
+              MonthlyTotalCard(total: summary.total),
+              const SizedBox(height: AppTheme.sectionSpacing),
+              Text('Spending by category', style: theme.textTheme.titleLarge),
+              const SizedBox(height: AppTheme.mediumSpacing),
+              if (summary.total == 0)
+                const Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: AppTheme.mediumSpacing,
                   ),
-                  const SizedBox(height: AppTheme.pagePadding),
-                  MonthlyTotalCard(total: summary.total),
-                  const SizedBox(height: AppTheme.sectionSpacing),
-                  Text(
-                    'Spending by category',
-                    style: theme.textTheme.titleLarge,
+                  child: Text('No expenses recorded for this month.'),
+                ),
+              for (final category in Category.values)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppTheme.smallSpacing,
                   ),
-                  const SizedBox(height: AppTheme.mediumSpacing),
-                  if (summary.total == 0)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: AppTheme.mediumSpacing,
-                      ),
-                      child: Text('No expenses recorded for this month.'),
-                    ),
-                  for (final category in Category.values)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppTheme.smallSpacing,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppTheme.smallSpacing,
+                        runSpacing: AppTheme.smallSpacing,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Wrap(
-                            spacing: AppTheme.smallSpacing,
-                            runSpacing: AppTheme.smallSpacing,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Icon(categoryIcons[category], size: 20),
-                              Text(category.name),
-                              MoneyText(summary.categoryTotals[category]!),
-                            ],
-                          ),
-                          if (maxCategory > 0) ...[
-                            const SizedBox(height: AppTheme.smallSpacing),
-                            LinearProgressIndicator(
-                              value:
-                                  summary.categoryTotals[category]! /
-                                  maxCategory,
-                              semanticsLabel:
-                                  '${category.name} share of the largest category',
-                              minHeight: 10,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ],
+                          Icon(categoryIcons[category], size: 20),
+                          Text(category.name),
+                          MoneyText(summary.categoryTotals[category]!),
                         ],
                       ),
-                    ),
-                ],
-              ),
+                      if (maxCategory > 0) ...[
+                        const SizedBox(height: AppTheme.smallSpacing),
+                        LinearProgressIndicator(
+                          value:
+                              summary.categoryTotals[category]! / maxCategory,
+                          semanticsLabel:
+                              '${category.name} share of the largest category',
+                          minHeight: 10,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
