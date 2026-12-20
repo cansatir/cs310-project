@@ -18,6 +18,7 @@ class ExpenseProvider extends ChangeNotifier {
   bool isLoading = false;
   String? errorMessage;
 
+  String? get loadError => _loaded ? null : errorMessage;
   String? get userId => _userId;
   List<Expense> get expenses => List.unmodifiable(_expenses);
   double get totalSpent =>

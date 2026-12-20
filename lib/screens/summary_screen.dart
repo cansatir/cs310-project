@@ -5,6 +5,7 @@ import 'package:expense_tracker/providers/expense_provider.dart';
 import 'package:expense_tracker/services/summary_preferences.dart';
 import 'package:expense_tracker/theme/app_theme.dart';
 import 'package:expense_tracker/utils/monthly_summary.dart';
+import 'package:expense_tracker/widgets/shared/expense_content.dart';
 import 'package:expense_tracker/widgets/shared/money_text.dart';
 import 'package:expense_tracker/widgets/shared/month_selector.dart';
 import 'package:expense_tracker/widgets/shared/monthly_total_card.dart';
@@ -24,10 +25,12 @@ class SummaryScreen extends StatelessWidget {
       body: SafeArea(
         child: userId == null
             ? const Center(child: Text('Sign in to view your summary.'))
-            : _UserSummary(
-                key: ValueKey(userId),
-                userId: userId,
-                preferences: preferences ?? SummaryPreferences.instance,
+            : ExpenseContent(
+                child: _UserSummary(
+                  key: ValueKey(userId),
+                  userId: userId,
+                  preferences: preferences ?? SummaryPreferences.instance,
+                ),
               ),
       ),
     );
@@ -119,13 +122,8 @@ class _UserSummaryState extends State<_UserSummary> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ExpenseProvider>();
-    if (provider.userId != widget.userId ||
-        provider.isLoading ||
-        _loadingMonth) {
+    if (provider.userId != widget.userId || _loadingMonth) {
       return const Center(child: CircularProgressIndicator());
-    }
-    if (provider.errorMessage != null) {
-      return _errorView(provider.errorMessage!, provider.load);
     }
     final month = _month;
     if (_monthLoadFailed || month == null) {

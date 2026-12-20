@@ -1,106 +1,77 @@
 # SpendWise — CS310 Group 2
 
-A Flutter expense tracker with a monthly dashboard, editable expense cards,
-category charts and currency preferences. This repository contains the Step 2.2
-UI implementation based on the submitted Step 2.1 design.
+SpendWise tracks monthly spending by category. Sign in with Firebase, choose
+a currency and record expenses on this device. Dashboard and Summary both
+use the signed-in user's expense list.
 
-## Run
+## Run on Android
 
-Tested with **Flutter 3.47.6 (stable), Dart 3.13.5** on 22 November 2026.
-The Dart SDK constraint is `^3.13.2`; use the tested Flutter version to reproduce
-the checks. Install Flutter and the Android SDK, or Xcode for an iOS simulator.
+Use Flutter **3.47.6 stable** with Dart **3.13.5**. Install Android Studio,
+an Android SDK including Platform 34 for FlutterFire, the platform requested
+by Flutter, and a running Android emulator. Check the toolchain with
+`flutter doctor -v`.
 
 ```bash
 git clone https://github.com/cansatir/cs310-project.git
 cd cs310-project
-flutter --version
 flutter pub get
 flutter devices
-flutter run -d <device-id>
+flutter run -d <android-device-id>
 ```
 
-Start an Android emulator or iOS simulator before choosing its ID. The verified
-Android target was `emulator-5554` (Medium Phone API 37.0, arm64):
+Use the device ID printed by Flutter. With one emulator attached, use
+`flutter run`. The Android application ID is `com.example.expense_tracker`.
+The Firebase client configuration in `lib/firebase_options.dart` and
+`android/app/google-services.json` points to the team's Firebase project.
+Email/Password must be enabled in Firebase Authentication. Internet access
+is needed for account operations. No service account, admin key, separate
+API server or Firestore database is needed.
 
-```bash
-flutter run -d emulator-5554
-```
+## Walkthrough
 
-The Android debug build installed and launched successfully. iOS was not tested
-on the verification machine. A browser preview is also available:
+1. Register with a name, email and matching passwords of at least eight
+   characters, or sign in with an existing test account. Do not commit
+   credentials. Firebase restores the signed-in session on restart.
+2. In Settings, choose USD, TRY or EUR before creating expenses. Currency
+   changes are locked while records exist to avoid relabeling amounts.
+3. Add an expense with title, positive amount, category and date. Notes are
+   optional. Confirm the save and check the monthly total and category bars.
+4. Use the card menu or swipe right to edit. Swipe left or use Delete to
+   confirm removal. Failed writes preserve the last saved data. Use Retry
+   if the expense list cannot be read.
+5. Restart on the same device to check persistence. Use the sign-out icon
+   in Settings and switch accounts to verify isolation.
 
-```bash
-flutter run -d chrome
-```
+## Data and architecture
 
-## Demo flow
-
-1. Log in with any valid email and a nonempty password, or open Sign up.
-   Sign up requires a name, valid email, at least eight password characters and
-   matching confirmation. For a demo use `demo@example.com` / `password123`.
-2. Select USD, TRY or EUR in Settings **before** creating expenses.
-3. Add an expense with a title, positive finite amount, date and category.
-   The note is optional. Invalid fields show inline errors. A successful save
-   opens a confirmation dialog; OK returns to Dashboard.
-4. Use the card menu or swipe right to edit. The menu or swipe left opens a
-   delete confirmation. Cancel preserves the record; Delete removes it.
-5. Change the month to inspect its newest-first expense list and total. Summary
-   shows the same monthly total and all seven category totals with relative bars.
-
-Login and Sign up are **UI-only**: they do not contact a server, create accounts
-or store passwords. Firebase/authentication belongs to Step 3. All demo logins
-share the same local expense list. Expenses and currency preferences use the
-existing SharedPreferences storage; there is no account-specific storage,
-currency conversion or cloud sync. Currency is locked while expenses exist.
-The only network-dependent UI element is the Settings illustration; it has a
-loading state and an error fallback. The core expense flow works offline.
-
-## Structure
-
-| Location | Responsibility |
-| --- | --- |
-| `lib/main.dart` | Startup, currency loading, Provider and application theme |
-| `lib/screens/auth/` | Login, Sign up, validators and password field |
-| `lib/screens/main_shell.dart` | Dashboard / Summary / Settings navigation |
-| `lib/widgets/expenses.dart` | Monthly dashboard and form integration |
-| `lib/widgets/expenses_list/` | Expense Cards, edit and confirmed removal |
-| `lib/widgets/new_expense.dart` | Shared add/edit form and submission feedback |
-| `lib/screens/summary_screen.dart` | Monthly totals and category chart |
-| `lib/utils/monthly_summary.dart` | Shared month filtering, ordering and totals |
-| `lib/screens/setting_screen.dart`, `lib/settings/` | Currency and About screen |
-| `lib/theme/`, `lib/widgets/shared/` | Colors, typography, spacing and shared UI |
-| `lib/models/`, `lib/providers/` | Expense model and local state/storage |
-| `test/` | Calculation, validation, navigation and integration tests |
-| `docs/screenshots/` | Real UI captures for the submission document |
+- `FirebaseAuthService` maps Firebase sessions to `AuthUser`. `SessionProvider`
+  and `AuthGate` control access. A UID change resets navigation, expense
+  state and currency, including open forms and dialogs.
+- `Expense` stores an ID, title, amount, date, category and optional note.
+  `LocalExpenseRepository` reads and writes JSON in SharedPreferences per
+  UID. Invalid records surface a read error without overwriting the data.
+  The old unowned Step 2 list is never assigned to a signed-in account.
+- `ExpenseProvider` publishes changes after persistence succeeds.
+  `MonthlySummary` derives totals and category breakdowns from that list.
+  Dashboard and Summary each have their own month selector.
+  `SummaryPreferences` restores the last selected Summary month per UID
+  on this device. Changing it leaves the Dashboard month unchanged.
+- `CurrencyPreferences` persists currency per UID. `AppearanceProvider`
+  stores a device-wide system, light or dark theme.
+- Expense records stay on the device. Signing in on a different installation
+  does not download prior expenses. Clearing app data removes local records.
 
 ## Verification
 
 ```bash
 flutter analyze
 flutter test
-dart format --output=none --set-exit-if-changed lib test
 ```
 
-The integration suite covers add/edit/delete, cancellation, month/year filtering,
-shared totals, currency propagation/locking, and valid signup navigation.
-Portrait widget tests cover 320×568 and 430×932, keyboard-open forms, and main
-screens with 130% text scaling. Actual browser inspection also covered those
-portrait sizes. Browser screenshots are labeled as browser captures, not Android
-screenshots. See [verification and submission notes](docs/STEP_2_2_DELIVERY_TR.md)
-for actual results, remaining submission actions and known limitations.
-
-## Team contributions
-
-| Member | Step 2.2 contribution |
-| --- | --- |
-| Khalil Khalilli | Login/Sign-up, auth form validation and navigation |
-| Akif Şentürk | Add/edit validation, success dialog and responsive form tests |
-| Atilla Mammadzada | Monthly summary calculation and category charts |
-| Harun Can Yurdagül | Settings, currency preferences, theme, font and images |
-| Berat Can Satır | Dashboard, confirmed removal, shared UI/currency integration, tests and submission preparation |
-
-Individual implementation commits remain in Git history. Integration does not
-replace teammates' authorship.
+Widget tests use a fake authentication stream and local test data. They
+cover account switching, sign-out, navigation, invalid storage, retry,
+failed deletion, form validation, monthly totals and small phone layouts.
+Verify live Firebase sign-up and session restore separately on a device.
 
 ## Assets
 
@@ -109,8 +80,3 @@ replace teammates' authorship.
 - Settings chart illustration: [Twemoji](https://github.com/twitter/twemoji),
   © Twitter, Inc. and contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
   loaded from a version-pinned jsDelivr URL.
-
-Step 2.1 is already submitted. The final Step 2.2 PDF must be named
-`CS310_Group2_Step2.2.pdf` and include the public repository link, final submitted
-commit SHA, labeled core screenshots and Member Contributions. A draft with a
-pending SHA must not be uploaded as the final submission.
