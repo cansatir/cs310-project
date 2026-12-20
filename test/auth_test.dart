@@ -41,12 +41,19 @@ class FakeAuthService implements AuthService {
   Future<void> signOut() async => emit(null);
 }
 
-Widget _app(FakeAuthService fake) => MultiProvider(
+Widget _app(FakeAuthService fake, {double textScale = 1}) => MultiProvider(
   providers: [
     Provider<AuthService>.value(value: fake),
     ChangeNotifierProvider(create: (_) => SessionProvider(fake)),
   ],
-  child: const MaterialApp(home: AuthGate(signedIn: Text('APP HOME'))),
+  child: MaterialApp(
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
+    home: const AuthGate(signedIn: Text('APP HOME')),
+  ),
 );
 
 void main() {
@@ -200,6 +207,44 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'signup error and retry fit a small screen with large text and keyboard',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+        addTearDown(tester.view.reset);
+        final fake = FakeAuthService()
+          ..signupFailure = AuthException(
+            'No internet connection. Check your network and try again.',
+          );
+        await tester.pumpWidget(_app(fake, textScale: 1.3));
+        fake.emit(null);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text("Don't have an account? Sign up"));
+        await tester.tap(find.text("Don't have an account? Sign up"));
+        await tester.pumpAndSettle();
+        await fillSignup(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'No internet connection. Check your network and try again.',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(
+          find.widgetWithText(FilledButton, 'Sign up'),
+        );
+        fake.signupFailure = null;
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
+        await tester.pumpAndSettle();
+        expect(find.text('APP HOME'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('unexpected errors show a safe message', (tester) async {
       final fake = FakeAuthService()

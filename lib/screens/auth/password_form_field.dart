@@ -31,11 +31,14 @@ class _PasswordFormFieldState extends State<PasswordFormField> {
       enabled: widget.enabled,
       controller: widget.controller,
       obscureText: _obscure,
+      autocorrect: false,
+      enableSuggestions: false,
       textInputAction: widget.textInputAction,
       onFieldSubmitted: widget.onFieldSubmitted,
       validator: widget.validator,
       decoration: InputDecoration(
         labelText: widget.label,
+        errorMaxLines: 3,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(
           tooltip: _obscure ? 'Show password' : 'Hide password',
