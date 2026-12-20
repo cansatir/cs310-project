@@ -9,6 +9,7 @@ import 'package:expense_tracker/services/expense_repository.dart';
 import 'package:expense_tracker/services/local_expense_repository.dart';
 import 'package:expense_tracker/settings/currency_preferences.dart';
 import 'package:expense_tracker/widgets/new_expense.dart';
+import 'package:expense_tracker/widgets/shared/monthly_total_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -145,6 +146,14 @@ void main() {
       );
       expect(find.text('Train ticket'), findsOneWidget);
       expect(find.text('Expense deleted'), findsNothing);
+
+      await tester.tap(find.text('Summary'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+      final card = tester.widget<MonthlyTotalCard>(
+        find.byType(MonthlyTotalCard),
+      );
+      expect(card.total, record.amount);
       expect(tester.takeException(), isNull);
     });
   }

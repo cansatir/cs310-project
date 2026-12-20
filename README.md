@@ -54,6 +54,8 @@ API server or Firestore database is needed.
 - `ExpenseProvider` publishes changes after persistence succeeds.
   `MonthlySummary` derives totals and category breakdowns from that list.
   Dashboard and Summary each have their own month selector.
+  `SummaryPreferences` restores the last selected Summary month per UID
+  on this device. Changing it leaves the Dashboard month unchanged.
 - `CurrencyPreferences` persists currency per UID. `AppearanceProvider`
   stores a device-wide system, light or dark theme.
 - Expense records stay on the device. Signing in on a different installation
