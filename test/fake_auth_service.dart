@@ -9,6 +9,7 @@ class FakeAuthService implements AuthService {
   Completer<void>? signupPending;
   bool emitSignupSession = true;
   final signupCalls = <List<String>>[];
+  final passwordChangeUserIds = <String>[];
 
   void emit(AuthUser? user) => _controller.add(user);
 
@@ -29,6 +30,16 @@ class FakeAuthService implements AuthService {
     if (emitSignupSession) {
       emit(AuthUser(uid: 'u2', email: email, displayName: name));
     }
+  }
+
+  @override
+  Future<void> changePassword({
+    required String userId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    passwordChangeUserIds.add(userId);
+    if (failWith != null) throw failWith!;
   }
 
   @override

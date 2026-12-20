@@ -66,7 +66,7 @@ void main() {
       );
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Sign out'));
+      await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(CurrencyPreferences.userId, isNull);
       expect(find.text('Welcome back'), findsOneWidget);
@@ -81,6 +81,57 @@ void main() {
       expect(CurrencyPreferences.current.value, ExpenseCurrency.eur);
     },
   );
+
+  testWidgets('Account changes the password without resetting expenses', (
+    tester,
+  ) async {
+    final auth = FakeAuthService();
+    await LocalExpenseRepository().addExpense('A', _record());
+    await tester.pumpWidget(SpendWiseApp(auth: auth));
+    auth.emit(
+      const AuthUser(
+        uid: 'A',
+        email: 'user@example.test',
+        displayName: 'Test User',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test User'), findsOneWidget);
+    expect(find.text('user@example.test'), findsOneWidget);
+    await tester.tap(find.text('Change password'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    final submit = find.text('Save password');
+    await tester.enterText(fields.at(0), 'incorrect-old-password');
+    await tester.enterText(fields.at(1), 'new-password-example');
+    await tester.enterText(fields.at(2), 'mismatch-password');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match'), findsOneWidget);
+    expect(auth.passwordChangeUserIds, isEmpty);
+
+    await tester.enterText(fields.at(2), 'new-password-example');
+    auth.failWith = AuthException('Incorrect email or password.');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Incorrect email or password.'), findsOneWidget);
+
+    auth.failWith = null;
+    await tester.enterText(fields.at(0), 'current-password-example');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(auth.passwordChangeUserIds, ['A', 'A']);
+    expect(find.text('Password changed.'), findsOneWidget);
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Train ticket'), findsOneWidget);
+  });
 
   testWidgets('a bad read shows Retry on both tabs, never an empty account', (
     tester,
