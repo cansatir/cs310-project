@@ -39,14 +39,19 @@ API server or Firestore database is needed.
 4. Use the card menu or swipe right to edit. Swipe left or use Delete to
    confirm removal. Failed writes preserve the last saved data. Use Retry
    if the expense list cannot be read.
-5. Restart on the same device to check persistence. Use the sign-out icon
-   in Settings and switch accounts to verify isolation.
+5. Open Settings → Account to see the signed-in user's name and email.
+   To change the password, enter the current password and confirm the new one.
+   Use **Sign out** in the same section to return to Login.
+6. Sign back in with the new password on the same device. Your expenses and
+   Summary totals should still be there. Try another account to check that its
+   expense list and preferences are separate.
 
 ## Data and architecture
 
 - `FirebaseAuthService` maps Firebase sessions to `AuthUser`. `SessionProvider`
   and `AuthGate` control access. A UID change resets navigation, expense
-  state and currency, including open forms and dialogs.
+  state and currency, including open forms and dialogs. A password change
+  reauthenticates the signed-in user with Firebase and retains their UID.
 - `Expense` stores an ID, title, amount, date, category and optional note.
   `LocalExpenseRepository` reads and writes JSON in SharedPreferences per
   UID. Invalid records surface a read error without overwriting the data.
@@ -69,9 +74,12 @@ flutter test
 ```
 
 Widget tests use a fake authentication stream and local test data. They
-cover account switching, sign-out, navigation, invalid storage, retry,
-failed deletion, form validation, monthly totals and small phone layouts.
-Verify live Firebase sign-up and session restore separately on a device.
+cover account switching, sign-out, password-change validation, navigation,
+invalid storage, retry, failed deletion, monthly totals and small phone layouts.
+The Step 3 release passed static analysis and all 158 tests. On a Pixel 9
+emulator with live Firebase, a wrong current password and the old password
+after the change were rejected. Signing in with the new password restored the
+same expense and Summary total.
 
 ## Assets
 
