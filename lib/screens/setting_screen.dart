@@ -1,5 +1,6 @@
 import 'package:expense_tracker/providers/expense_provider.dart';
 import 'package:expense_tracker/providers/session_provider.dart';
+import 'package:expense_tracker/screens/auth/change_password_screen.dart';
 import 'package:expense_tracker/settings/currency_preferences.dart';
 import 'package:expense_tracker/theme/app_theme.dart';
 import 'package:expense_tracker/widgets/settings/appearance_settings.dart';
@@ -133,24 +134,49 @@ class _SettingScreenState extends State<SettingScreen> {
   @override
   Widget build(BuildContext context) {
     final expenses = context.watch<ExpenseProvider>();
+    final user = context.watch<SessionProvider?>()?.user;
     final theme = AppTheme.withTypography(Theme.of(context));
 
     return Theme(
       data: theme,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Settings'),
-          actions: [
-            IconButton(
-              tooltip: 'Sign out',
-              onPressed: _signingOut ? null : _signOut,
-              icon: const Icon(Icons.logout),
-            ),
-          ],
-        ),
+        appBar: AppBar(title: const Text('Settings')),
         body: ListView(
           padding: const EdgeInsets.all(AppTheme.pagePadding),
           children: [
+            if (user != null) ...[
+              Text('Account', style: theme.textTheme.titleLarge),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.account_circle_outlined),
+                      title: Text(user.displayName ?? 'SpendWise account'),
+                      subtitle: user.email == null ? null : Text(user.email!),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.lock_outline),
+                      title: const Text('Change password'),
+                      trailing: const Icon(Icons.chevron_right),
+                      enabled: !_signingOut && user.email != null,
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ChangePasswordScreen(userId: user.uid),
+                        ),
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.logout),
+                      title: const Text('Sign out'),
+                      enabled: !_signingOut,
+                      onTap: _signOut,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTheme.sectionSpacing),
+            ],
             const AppearanceSettings(),
             const SizedBox(height: AppTheme.sectionSpacing),
             Text('Currency', style: theme.textTheme.titleLarge),
